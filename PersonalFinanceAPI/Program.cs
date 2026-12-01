@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PersonalFinanceAPI.DataAccess;
 using Scalar.AspNetCore;
 using System.Text.Json.Serialization;
+using PersonalFinanceAPI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,8 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddDbContext<FinanceDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("FinanceDb")));
+
+builder.Services.AddScoped<IAccountService, AccountService>();
 
 var app = builder.Build();
 

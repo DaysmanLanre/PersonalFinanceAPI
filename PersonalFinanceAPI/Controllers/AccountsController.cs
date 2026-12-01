@@ -1,156 +1,51 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using PersonalFinanceAPI.DataAccess;
 using PersonalFinanceAPI.Dtos;
-using PersonalFinanceAPI.Entities;
+using PersonalFinanceAPI.Extensions;
+using PersonalFinanceAPI.Services;
 
 namespace PersonalFinanceAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AccountsController(FinanceDbContext dbContext) : ControllerBase
+public class AccountsController(IAccountService accountService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<AccountResponse>>> GetAll()
-    {
-        var accounts = await dbContext.Accounts
-            .Select(account => new AccountResponse
-            {
-                Id = account.Id,
-                Name = account.Name,
-                OpeningBalance = account.OpeningBalance
-            })
-            .ToListAsync();
+        => Ok(await accountService.GetAllAsync());
 
-        return Ok(accounts);
-    }
+    [HttpGet("balances")]
+    public async Task<ActionResult<List<AccountBalanceResponse>>> GetBalances()
+        => Ok(await accountService.GetBalancesAsync());
 
     [HttpGet("{id:int}", Name = "GetAccountById")]
     public async Task<ActionResult<AccountResponse>> GetById(int id)
     {
-        var account = await dbContext.Accounts.FindAsync(id);
-
-        if (account is null)
-        {
-            return Problem(
-                detail: $"An account with ID {id} was not found.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        return Ok(new AccountResponse
-        {
-            Id = account.Id,
-            Name = account.Name,
-            OpeningBalance = account.OpeningBalance
-        });
+        var result = await accountService.GetByIdAsync(id);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result);
     }
 
     [HttpPost]
     public async Task<ActionResult<AccountResponse>> Create(CreateAccountRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-        {
-            return Problem(
-                detail: "Account name cannot be empty.",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
+        var result = await accountService.CreateAsync(request);
 
-        var account = new Account
-        {
-            Name = request.Name,
-            OpeningBalance = request.OpeningBalance
-        };
+        if (!result.IsSuccess)
+            return this.ToProblem(result);
 
-        dbContext.Accounts.Add(account);
-        await dbContext.SaveChangesAsync();
-
-        var response = new AccountResponse
-        {
-            Id = account.Id,
-            Name = account.Name,
-            OpeningBalance = account.OpeningBalance
-        };
-
-        return CreatedAtRoute("GetAccountById", new { id = account.Id }, response);
+        return CreatedAtRoute("GetAccountById", new { id = result.Value!.Id }, result.Value);
     }
 
     [HttpPut("{id:int}")]
     public async Task<ActionResult<AccountResponse>> Update(int id, UpdateAccountRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-        {
-            return Problem(
-                detail: "Account name cannot be empty.",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        var account = await dbContext.Accounts.FindAsync(id);
-
-        if (account is null)
-        {
-            return Problem(
-                detail: $"An account with ID {id} was not found.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        account.Name = request.Name;
-        account.OpeningBalance = request.OpeningBalance;
-        await dbContext.SaveChangesAsync();
-
-        return Ok(new AccountResponse
-        {
-            Id = account.Id,
-            Name = account.Name,
-            OpeningBalance = account.OpeningBalance
-        });
+        var result = await accountService.UpdateAsync(id, request);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result);
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var account = await dbContext.Accounts.FindAsync(id);
-
-        if (account is null)
-        {
-            return Problem(
-                detail: $"An account with ID {id} was not found.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        var hasTransactions = await dbContext.Transactions
-            .AnyAsync(transaction => transaction.AccountId == id);
-
-        if (hasTransactions)
-        {
-            return Problem(
-                detail: "This account has transactions and cannot be deleted.",
-                statusCode: StatusCodes.Status409Conflict);
-        }
-
-        dbContext.Accounts.Remove(account);
-        await dbContext.SaveChangesAsync();
-
-        return NoContent();
-    }
-
-    [HttpGet("balances")]
-    public async Task<ActionResult<List<AccountBalanceResponse>>> GetBalances()
-    {
-        var balances = await dbContext.Accounts
-            .Select(account => new AccountBalanceResponse
-            {
-                AccountId = account.Id,
-                AccountName = account.Name,
-                OpeningBalance = account.OpeningBalance,
-                TotalIncome = account.Transactions
-                    .Where(t => t.Type == TransactionType.Income)
-                    .Sum(t => (decimal?)t.Amount) ?? 0,
-                TotalExpenses = account.Transactions
-                    .Where(t => t.Type == TransactionType.Expense)
-                    .Sum(t => (decimal?)t.Amount) ?? 0
-            })
-            .ToListAsync();
-
-        return Ok(balances);
+        var result = await accountService.DeleteAsync(id);
+        return result.IsSuccess ? NoContent() : this.ToProblem(result);
     }
 }
