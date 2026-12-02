@@ -42,6 +42,18 @@ with balance and monthly spending summaries.
 
 The credentials above are for local development only.
 
+## Architecture
+
+Controllers handle HTTP only. Business rules live in services that sit behind
+interfaces, and services talk to the database through EF Core.
+
+    Controllers -> Services (IAccountService, ICategoryService, ITransactionService) -> FinanceDbContext -> PostgreSQL
+
+- `Controllers/`: request and response handling, status codes
+- `Services/`: business logic and validation, returning a `ServiceResult`
+- `Common/` and `Extensions/`: `ServiceResult` and the `ToProblem` helper that maps results to HTTP responses
+- `Dtos/`: request and response shapes, separate from the `Entities/`
+
 ## Endpoints
 
 | Method | Route | Description |
